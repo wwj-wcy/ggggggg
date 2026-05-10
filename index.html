@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>背经每日打卡</title>
+    <style>
+        *{margin:0;padding:0;box-sizing:border-box;font-family:微软雅黑, sans-serif;}
+        body{background:#f5f5f5;padding:15px;color:#333;}
+        .container{max-width:500px;margin:0 auto;background:#fff;padding:20px;border-radius:8px;}
+        h2{text-align:center;margin-bottom:20px;font-weight:normal;}
+        .stat{background:#f0f0f0;padding:15px;border-radius:6px;margin-bottom:20px;}
+        .stat p{margin:8px 0;font-size:16px;}
+        .tab{display:flex;gap:5px;margin:15px 0;}
+        .tab button{flex:1;padding:10px;margin:0;background:#eee;color:#333;border-radius:4px;border:none;}
+        .tab button.active{background:#444;color:#fff;}
+        input{width:100%;padding:12px;margin:8px 0;border:1px solid #ccc;border-radius:4px;font-size:15px;}
+        button{width:100%;padding:13px;background:#444;color:#fff;border:none;border-radius:4px;font-size:16px;margin:10px 0;}
+        .btn-gray{background:#666;}
+        .title{margin:25px 0 10px 0;font-size:17px;border-left:4px solid #444;padding-left:10px;}
+        .list{background:#fafafa;padding:10px;border-radius:4px;min-height:60px;}
+        .item{padding:8px;border-bottom:1px solid #eee;font-size:14px;}
+        .empty{color:#999;text-align:center;padding:15px;}
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h2>背经每日打卡</h2>
+
+        <!-- 统计面板 -->
+        <div class="stat">
+            <p>总需打卡人数：<span id="totalNum">18</span> 人</p>
+            <p>当日已打卡：<span id="todayDone">0</span> 人</p>
+            <p>当日未打卡：<span id="todayUndo">18</span> 人</p>
+        </div>
+
+        <!-- 日期切换标签：今天/昨天/前天/大前天 -->
+        <div class="tab">
+            <button onclick="switchDay(0)" id="tab0" class="active">今天</button>
+            <button onclick="switchDay(1)" id="tab1">昨天</button>
+            <button onclick="switchDay(2)" id="tab2">前天</button>
+            <button onclick="switchDay(3)" id="tab3">3天前</button>
+        </div>
+
+        <!-- 打卡表单 -->
+        <input type="text" id="userName" placeholder="请输入姓名">
+        <input type="text" id="bookName" placeholder="经文名称（可不填）">
+        <input type="text" id="chapter" placeholder="请输入读到章节">
+        <button onclick="addTodayClock()">今日正常打卡</button>
+        <button onclick="addBackClock()" class="btn-gray">补签过往日期</button>
+
+        <!-- 当日打卡记录 -->
+        <div class="title">对应日期打卡记录</div>
+        <div class="list" id="dayCheckList"></div>
+
+        <!-- 补签总记录 -->
+        <div class="title">所有补签记录</div>
+        <div class="list" id="backList"></div>
+
+        <!-- 对应日期未打卡名单 -->
+        <div class="title">对应日期未打卡人员</div>
+        <div class="list" id="undoList"></div>
+    </div>
+
+    <script>
+        // 18人完整名单（已按你要求修改）
+        const ALL_NAMES = [
+            "吴淑文", "李晨星", "杜国鹏", "赵恩琳", "孙龙昊",
+            "陈媛煜", "余乃斌", "张梦涵", "李雯璐", "李芳",
+            "刘琛", "缪梓烨", "家恩", "范大宇", "李宇乐",
+            "zhu", "张瀚", "王文俊"
+        ];
+        const TOTAL = ALL_NAMES.length;
+        let nowDayIndex = 0;
+
+        // 存储键
+        const KEY_HISTORY = 'read_clock_history';
+        const KEY_BACK = 'read_clock_back';
+
+        // 获取偏移日期 YYYY-MM-DD
+        function getOffsetDate(offset){
+            let d = new Date();
+            d.setDate(d.getDate() - offset);
+            let m = d.getMonth()+1;
+            let day = d.getDate();
+            return `${d.getFullYear()}-${m}-${day}`;
+        }
+
+        // 初始化历史数据结构
+        function initHistory(){
+            let history = JSON.parse(localStorage.getItem(KEY_HISTORY) || '{}');
+            // 保留最近4天：0今天 1昨天 2前天 3大前天
+            for(let i=0;i<=3;i++){
+                let dateStr = getOffsetDate(i);
+                if(!history[dateStr]){
+                    history[dateStr] = [];
+                }
+            }
+            localStorage.setItem(KEY_HISTORY, JSON.stringify(history));
+            // 初始化补签库
+            if(!localStorage.getItem(KEY_BACK)){
+                localStorage.setItem(KEY_BACK, JSON.stringify([]));
+            }
+        }
+
+        // 获取当前选中日期对应的打卡数组
+        function getCurrDayData(){
+            let dateStr = getOffsetDate(nowDayIndex);
+            let history = JSON.parse(localStorage.getItem(KEY_HISTORY));
+            return history[dateStr] || [];
+        }
+
+        // 保存当天数据
+        function saveCurrDayData(arr){
+            let dateStr = getOffsetDate(nowDayIndex);
+            let history = JSON.parse(localStorage.getItem(KEY_HISTORY));
+            history[dateStr] = arr;
+            localStorage.setItem(KEY_HISTORY, JSON.stringify(history));
+        }
+
+        // 切换日期标签
+        function switchDay(idx){
+            nowDayIndex = idx;
+            // 标签高亮
+            for(let i=0;i<=3;i++){
+                let tab = document.getElementById('tab'+i);
+                tab.className = (i===idx) ? 'active' : '';
+            }
+            render();
+        }
+
+        // 今日正常打卡
+        function addTodayClock(){
+            let name = document.getElementById('userName').value.trim();
+            let book = document.getElementById('bookName').value.trim();
+            let chap = document.getElementById('chapter').value.trim();
+
+            if(!name || !chap){
+                alert('姓名和章节必须填写，经文名称可不填');
+                return;
+            }
+            if(!ALL_NAMES.includes(name)){
+                alert('该姓名不在打卡名单中，请核对');
+                return;
+            }
+
+            let dateStr = getOffsetDate(0);
+            let now = new Date();
+            let timeStr = `${now.getFullYear()}-${now.getMonth()+1}-${now.getDate()} ${now.getHours()}:${now.getMinutes()}`;
+
+            let history = JSON.parse(localStorage.getItem(KEY_HISTORY));
+            if(history[dateStr].some(x=>x.name===name)){
+                alert('该姓名今日已打卡，无需重复');
+                return;
+            }
+
+            history[dateStr].push({name,book,chap,time:timeStr,date:dateStr});
+            localStorage.setItem(KEY_HISTORY, JSON.stringify(history));
+
+            document.getElementById('userName').value = '';
+            document.getElementById('bookName').value = '';
+            document.getElementById('chapter').value = '';
+            render();
+            alert('打卡成功');
+        }
+
+        // 补签过往任意日期
+        function addBackClock(){
+            let name = document.getElementById('userName').value.trim();
+            let book = document.getElementById('bookName').value.trim();
+            let chap = document.getElementById('chapter').value.trim();
+
+            if(!name || !chap){
+                alert('姓名和章节必须填写');
+                return;
+            }
+            if(!ALL_NAMES.includes(name)){
+                alert('该姓名不在打卡名单中，请核对');
+                return;
+            }
+
+            let now = new Date();
+            let timeStr = `${now.getFullYear()}-${now.getMonth()+1}-${now.getDate()} ${now.getHours()}:${now.getMinutes()}`;
+            let currShowDate = getOffsetDate(nowDayIndex);
+
+        
